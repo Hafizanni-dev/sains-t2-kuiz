@@ -1675,7 +1675,7 @@ window.KodQR={matriks,svg};
 <script>
 /* ================= KUIZLAH: HALAMAN GURU =================
    Cipta bilik → rooms/{kod}/meta {owner, unit, sub, title, n, state:'open'|'ended', created,
-                                   pace:'murid'|'guru', tmr (saat setiap soalan, 0 = tiada), q (soalan semasa, rentak guru; -1 = belum mula), qAt, rev}
+                                   pace:'murid'|'guru', tmr (saat setiap soalan, 0 = tiada), go (rentak murid: 0 = murid menunggu di lobi, cap masa = guru tekan Mula kuiz), q (soalan semasa, rentak guru; -1 = belum mula), qAt, rev}
    Pantau rooms/{kod}/players secara langsung; Hentikan / Buka semula / Padam bilik / Keluarkan murid / CSV.
    Rentak guru: panel #gLead memaparkan soalan semasa, kira detik, bilangan murid yang sudah menjawab, dan butang Mula / Tunjuk jawapan / Seterusnya. */
 (function(){
@@ -1724,7 +1724,7 @@ $('gStart').onclick=async()=>{
     if(!code)throw new Error('Tidak dapat mencipta kod bilik. Cuba lagi.');
     const n=D.Q.filter(q=>sub==='all'||q.s===sub).length;
     const pace=$('gPace').value==='guru'?'guru':'murid',tmr=+$('gTmr').value||0;
-    await LIVE.set('rooms/'+code+'/meta',{owner:LIVE.uid,subj:SJ.kod,unit:u,sub,title:LAB+' '+u+': '+TITLES[u],n,state:'open',created:LIVE.ts(),pace,tmr,q:-1,qAt:0,rev:false});
+    await LIVE.set('rooms/'+code+'/meta',{owner:LIVE.uid,subj:SJ.kod,unit:u,sub,title:LAB+' '+u+': '+TITLES[u],n,state:'open',created:LIVE.ts(),pace,tmr,go:0,q:-1,qAt:0,rev:false});
     saveRooms([{code,unit:u,sub,created:Date.now()}].concat(rooms().filter(r=>r.code!==code)));
     location.hash='bilik='+code;
   }catch(e){alert('Gagal mencipta sesi: '+(e.message||e));}
@@ -1748,7 +1748,7 @@ function open(code){
       meta=m;const mine=m.owner===LIVE.uid;
       $('gTitle').textContent=m.title+' · '+subLabel(m.unit,m.sub)+' · '+m.n+' soalan · '+paceLabel(m)+(mine?'':' (bilik ini dicipta pada peranti lain: hanya boleh dipantau)');
       const ended=m.state==='ended';$('gState').textContent=ended?'Ditamatkan':'Dibuka';$('gState').className='g-state '+(ended?'ended':'open');
-      $('gLead').hidden=m.pace!=='guru';
+      $('gLead').hidden=false;
       $('gStop').hidden=ended||!mine;$('gReopen').hidden=!ended||!mine;$('gDel').hidden=!mine;draw();}));
     unsub.push(LIVE.on('rooms/'+code+'/players',p=>{players=p||{};draw();}));
   });
@@ -1812,7 +1812,7 @@ const leadQ=()=>typeof meta.q==='number'?meta.q:-1;
 const leadLeft=()=>{const t=meta.tmr??60;if(!t||!meta.qAt)return null;return Math.max(0,meta.qAt+t*1000-LIVE.now());};
 const leadRev=()=>!!meta.rev||leadLeft()===0;
 function lead(){
-  const box=$('gLead');if(!meta||meta.pace!=='guru'||box.hidden)return;
+  const box=$('gLead');if(!meta||box.hidden)return;if(meta.pace!=='guru')return leadMurid(box);
   const Qs=roomQ(),N=Qs.length,qi=leadQ(),ended=meta.state==='ended',rev=qi>=0&&leadRev(),mine=meta.owner===LIVE.uid;
   const key=[qi,rev,ended,N,mine].join('|');
   if(key!==leadKey){leadKey=key;
@@ -1832,13 +1832,28 @@ function lead(){
     c.innerHTML=`✍ <b>${ans}</b> / ${L.length} murid menjawab`+(rev&&ans?` · ✓ <b>${ok}</b> betul (${Math.round(ok/ans*100)}%)`:'');}
   if(t){const left=qi>=0&&!ended&&!meta.rev?leadLeft():null;t.hidden=left==null;if(left!=null){const s=Math.ceil(left/1000);t.textContent='⏱ '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');t.classList.toggle('low',s<=10);}}
 }
+/* rentak murid: murid menunggu di lobi sehingga guru tekan "Mula kuiz" (meta.go); selepas itu setiap murid bergerak sendiri */
+const goAt=()=>typeof meta.go==='number'?meta.go:meta.go===0?0:(meta.created||1);   /* bilik lama tanpa go: sudah bermula */
+function leadMurid(box){
+  const go=goAt(),ended=meta.state==='ended',mine=meta.owner===LIVE.uid,L=list();
+  const key=['m',go?1:0,ended,mine].join('|');
+  if(key!==leadKey){leadKey=key;
+    const btn=mine&&!ended&&!go?`<button class="btn primary" data-l="mula">▶ Mula kuiz</button>`:'';
+    box.innerHTML=`<div class="ld-head"><h2>${ended?'Kuiz tamat':go?'Kuiz sedang berjalan':'Rentak murid: sedia untuk bermula'}</h2>
+        <span class="ld-tmr" id="ldTmr" title="Masa sejak kuiz dimulakan"></span><span class="ld-cnt" id="ldCnt"></span><span style="flex:1"></span>${btn}</div>
+      ${!go&&!ended?`<p class="g-note">Murid yang sudah masuk sedang menunggu. Tekan <b>▶ Mula kuiz</b> bila-bila masa, sama ada semua murid sudah masuk atau belum: murid yang masuk kemudian terus boleh menjawab.${(meta.tmr??60)?' Masa setiap soalan ('+fmtT(meta.tmr??60)+') hanya bermula selepas itu.':''}</p>`:''}`;}
+  const c=$('ldCnt'),t=$('ldTmr');
+  if(c)c.innerHTML=go?`🏁 <b>${L.filter(p=>p.fin).length}</b> / ${L.length} murid selesai`:`👥 <b>${L.length}</b> murid menunggu`;
+  if(t){t.hidden=!go||ended;if(go&&!ended){const s=Math.max(0,Math.floor((LIVE.now()-go)/1000));t.textContent='⏱ '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}}
+}
 $('gLead').onclick=e=>{const b=e.target.closest('[data-l]');if(!b||!room)return;const a=b.dataset.l,M='rooms/'+room+'/meta',qi=leadQ();
   if(a==='big'){$('gLead').classList.toggle('big');b.textContent=$('gLead').classList.contains('big')?'✕ Kecilkan':'⛶ Besarkan';return;}
+  if(a==='mula')LIVE.update(M,{go:LIVE.ts()});
   if(a==='go')LIVE.update(M,{q:0,qAt:LIVE.ts(),rev:false});
   if(a==='rev')LIVE.update(M,{rev:true});
   if(a==='next')LIVE.update(M,{q:qi+1,qAt:LIVE.ts(),rev:false});
   if(a==='end'&&confirm('Tamatkan kuiz sekarang? Markah akan dipaparkan kepada murid.'))setState('ended');};
-setInterval(()=>{if(room&&meta&&meta.pace==='guru')lead();},250);
+setInterval(()=>{if(room&&meta)lead();},250);
 
 /* ---------- kawalan ---------- */
 function setState(s){if(!room)return;LIVE.update('rooms/'+room+'/meta',{state:s,[s==='ended'?'ended':'reopened']:LIVE.ts()});}

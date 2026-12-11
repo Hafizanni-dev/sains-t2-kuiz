@@ -921,6 +921,7 @@ function start(){
       const pace=m.pace||'murid',tmr=m.tmr??60;
       if(pace!==(sess.pace||'murid')||tmr!==(sess.tmr??60)){Object.assign(sess,{pace,tmr});localStorage.setItem(LS,JSON.stringify(sess));location.reload();return;}
       if(pace==='guru'&&window.QUIZ.setGuru)window.QUIZ.setGuru(m);
+      if(pace==='murid'&&window.QUIZ.setGo)window.QUIZ.setGo(m.go!==0);   /* go:0 = guru belum tekan Mula; tiada go (bilik lama) = terus mula */
       if(m.state==='ended')lock('Guru telah menamatkan kuiz.');else if(locked){locked=false;closeOverlay();}
     });
   }).catch(e=>{overlay(`<h2>Tidak dapat bersambung</h2><p>${esc(e.message||e)}</p><p>Semak sambungan internet, kemudian muat semula halaman.</p>
@@ -1694,6 +1695,7 @@ const save=()=>{try{store.setItem(KEY,JSON.stringify(S));}catch(e){}document.dis
 const PACE=PREVIEW?'murid':(window.__LIVE_PACE==='guru'?'guru':'murid');
 const TMR=Math.max(0,+(PREVIEW?(P.get('masa')??60):(window.__LIVE_TMR??60))||0);
 let G={q:-1,qAt:0,rev:false},gReady=false;
+let GO=PREVIEW?true:null;   /* rentak murid: true selepas guru tekan "Mula kuiz" (meta.go), null = belum tahu */
 const now=()=>window.LIVE&&LIVE.now?LIVE.now():Date.now();
 function deadline(qi){if(!TMR)return null;
   if(PACE==='guru')return qi===G.q&&G.qAt?G.qAt+TMR*1000:null;
@@ -1706,6 +1708,7 @@ const fmt=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 
 window.QUIZ={state:()=>({res:S.res.slice(),done:S.res.map(r=>r===1),att:S.res.map(r=>r==null?0:1),cur:S.cur,subs:S.res.filter(r=>r!=null).length,ms:Object.values(S.tm).reduce((a,b)=>a+b,0)}),render:()=>render(),
   pace:PACE,tmr:TMR,
+  setGo(v){v=!!v;if(GO===v)return;GO=v;render();scrollTop();},
   setGuru(m){const q=typeof m.q==='number'?m.q:-1,ch=!gReady||q!==G.q||!!m.rev!==G.rev||(m.qAt||0)!==G.qAt;
     G={q,qAt:typeof m.qAt==='number'?m.qAt:0,rev:!!m.rev};gReady=true;if(!ch)return;
     const moved=q!==S.cur;if(q>=0&&q<N){if(moved){draft=null;sel=null;}S.cur=q;S.view='';}render();if(moved)scrollTop();}};
@@ -1763,6 +1766,9 @@ function render(){
   if(PACE==='guru'&&(!gReady||G.q<0||G.q>=N)){shown=null;
     main().innerHTML=`<article class="kl-card kl-wait"><div class="lv-logo">⏳</div><h2>${gReady?'Tunggu guru memulakan soalan…':'Menyambung…'}</h2>
       <p class="lv-sub">Guru akan memaparkan soalan satu demi satu.${TMR?' Setiap soalan ada masa <b>'+(TMR>=60?Math.floor(TMR/60)+' minit'+(TMR%60?' '+TMR%60+' saat':''):TMR+' saat')+'</b>.':''}</p></article>`;return;}
+  if(PACE==='murid'&&GO!==true){shown=null;
+    main().innerHTML=`<article class="kl-card kl-wait"><div class="lv-logo">⏳</div><h2>${GO===false?'Tunggu guru memulakan kuiz…':'Menyambung…'}</h2>
+      <p class="lv-sub">Anda sudah masuk. Soalan akan dibuka apabila guru menekan <b>Mula</b>.${TMR?' Setiap soalan ada masa <b>'+(TMR>=60?Math.floor(TMR/60)+' minit'+(TMR%60?' '+TMR%60+' saat':''):TMR+' saat')+'</b>.':''}</p></article>`;return;}
   if(S.cur>=N||S.cur<0)S.cur=0;
   if(PACE==='murid'&&S.res.every(r=>r!=null)&&S.view==='hasil'){shown=null;return drawResult();}
   const qi=S.cur,q=Q[qi];
