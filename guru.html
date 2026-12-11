@@ -1529,7 +1529,7 @@ window.__FIREBASE = {
   appId: "1:123:web:abc"
 };
 */
-window.__LIVE_URL = '';   /* kosong = folder yang sama dengan halaman guru (dist/langsung/) */
+window.__LIVE_URL = 'https://hafizanni-dev.github.io/sains-t2-kuiz/';   /* laman murid di GitHub Pages: kod QR sentiasa ke sini, walaupun halaman guru dibuka dari komputer */
 
 </script>
 <script>
@@ -1739,7 +1739,7 @@ function open(code){
   if(!code){drawRooms();return;}
   $('gCode').textContent=code;const url=muridUrl(code);$('gLink').textContent=url;
   document.querySelectorAll('.g-warn.lnk').forEach(e=>e.remove());
-  if(/^file:/.test(url)&&LIVE.mode==='firebase')$('gTitle').insertAdjacentHTML('afterend','<p class="g-warn lnk">Pautan murid ini ialah fail pada komputer anda: telefon murid tidak dapat membukanya. Buka halaman guru daripada laman web (Netlify), atau isi <b>__LIVE_URL</b> dalam js/firebase-config.js.</p>');
+  if(/^file:/.test(url)&&LIVE.mode==='firebase')$('gTitle').insertAdjacentHTML('afterend','<p class="g-warn lnk">Pautan murid ini ialah fail pada komputer anda: telefon murid tidak dapat membukanya. Buka halaman guru daripada laman web, atau isi <b>__LIVE_URL</b> dalam js/firebase-config.js.</p>');
   try{$('gQr').innerHTML=KodQR.svg(url);}catch(e){$('gQr').textContent='QR gagal: '+e.message;}
   $('gTable').innerHTML='<tr><td class="g-empty">Menunggu murid masuk…</td></tr>';
   LIVE.ready().then(()=>{
